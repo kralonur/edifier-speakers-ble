@@ -109,6 +109,8 @@ Query `AA EC 43 00 00 D9`. M60 layout: `<format=03> <band_count=06> <six 6-byte 
 
 App gain scale, not an acoustic measurement: `(code − 6) × 0.5 dB`; `06` = 0 dB, `0C` = +3 dB. `0x47` writes `<4-byte little-endian Unix date><name UTF-8>`; temporary date/name writes were read back and restored. A date-only write can be used; do not treat the suffix as a fixed length. **M90 uses 9 bands of 4 bytes instead.**
 
+Frequency and Q fields (community report, [issue #1](https://github.com/kralonur/edifier-speakers-ble/issues/1), another M60 on firmware 2.4.1, not reproduced here): with `0x44` at a nominal −3 dB, two alternate centers per band were retained in `0x43` read-back on all six bands (e.g. band 2: 700 and 1,500 Hz). Requested `Q` values `04`, `08`, `0E` and `1C` all read back as `07`; the acoustic meaning of `07` is unknown. An REW measurement of band 2 moved from 1,000 to 1,500 Hz (`02 00 03 E8 00 07` → `02 00 05 DC 00 07`) showed no clear 500 Hz shift over USB-C or Bluetooth, but exceeded the reporter's repeatability limit and is inconclusive. Treat a read-back frequency as a stored value whose DSP effect is unverified. `0x46` full-profile writes are untested.
+
 ### Codec status/preferences
 
 `0x48` queries LDAC preference; `0x49` sets one option byte:
@@ -154,7 +156,7 @@ Set/ACK/read-back for each timer and sensitivity value; e.g. `AA EC 85 00 03 03 
 
 ## Observed state and test history
 
-Reversible M60 controls were read back and temporary changes restored, except the chosen LDAC preference retained after testing. AVRCP was checked at the host player, USB playback by ear, and audio-decoding status against active stream conditions. No dB/step or EQ acoustic response measurement was made. These observations describe tested firmware and host conditions, **not every M60 unit or firmware**.
+Reversible M60 controls were read back and temporary changes restored, except the chosen LDAC preference retained after testing. AVRCP was checked at the host player, USB playback by ear, and audio-decoding status against active stream conditions. No dB/step or EQ acoustic response measurement was made here; see Custom EQ for one inconclusive community measurement. These observations describe tested firmware and host conditions, **not every M60 unit or firmware**.
 
 ## Limitations and safety
 
