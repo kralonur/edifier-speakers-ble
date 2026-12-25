@@ -1,7 +1,7 @@
 """Coordinator tests for speaker-initiated changes; require Home Assistant."""
 
 import importlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -136,19 +136,30 @@ class CoordinatorCommandTests(unittest.IsolatedAsyncioTestCase):
         module, device, coordinator = self.prepare()
         device.is_connected = False
         device.read_state.side_effect = OSError("no answer")
-        with patch.object(module.bluetooth, "async_address_present", return_value=True), \
-                patch.object(module.ir, "async_create_issue"), patch.object(module.ir, "async_delete_issue"):
-            intervals = []
-            for _ in range(6):
+        with (
+            patch.object(module.bluetooth, "async_address_present", return_value=True),
+            patch.object(module.ir, "async_create_issue") as create,
+            patch.object(module.ir, "async_delete_issue") as delete,
+            patch.object(module.dt_util, "utcnow") as clock,
+        ):
+            start = clock.return_value = datetime(2026, 9, 28, tzinfo=UTC)
+            self.assertEqual(coordinator.update_interval, timedelta(minutes=2))
+            # Poll 51 is at 23h58; poll 52 is the first past the 24h threshold.
+            for minutes in [4, 8, 16] + [30] * 49:
                 with self.assertRaises(module.UpdateFailed):
                     await coordinator._async_update_data()
-                intervals.append(coordinator.update_interval)
-            self.assertEqual(intervals[:3], [module.POLL_INTERVAL * 2, module.POLL_INTERVAL * 4, module.POLL_INTERVAL * 8])
-            self.assertEqual(intervals[-1], module.MAX_POLL_INTERVAL)
+                self.assertEqual(coordinator.update_interval, timedelta(minutes=minutes))
+                if clock.return_value - start < timedelta(hours=24):
+                    create.assert_not_called()
+                clock.return_value += coordinator.update_interval
+            create.assert_called_once()
+            delete.assert_not_called()
             device.read_state.side_effect = None
             device.read_state.return_value = coordinator.data
             await coordinator._async_update_data()
-        self.assertEqual(coordinator.update_interval, module.POLL_INTERVAL)
+            delete.assert_called_once_with(*create.call_args.args)
+            self.assertIsNone(coordinator._unreachable_since)
+        self.assertEqual(coordinator.update_interval, timedelta(minutes=2))
 
     async def test_link_commands_pin_release_and_report_failures(self):
         module, device, coordinator = self.prepare()

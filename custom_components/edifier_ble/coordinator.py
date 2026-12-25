@@ -36,7 +36,6 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         super().__init__(hass, _LOGGER, config_entry=entry, name="Edifier BLE", update_interval=POLL_INTERVAL)
         self.device = device
         self._address: str = entry.data[CONF_ADDRESS]
-        self._failed_connects = 0
         # Set when a read was skipped or the speaker went away: the next
         # advertisement then triggers one read instead of waiting for the timer.
         self._read_on_advertisement = False
@@ -103,11 +102,9 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         try:
             state = await self.device.read_state()
         except Exception as exc:
-            self._failed_connects += 1
-            self.update_interval = min(POLL_INTERVAL * 2**self._failed_connects, MAX_POLL_INTERVAL)
+            self.update_interval = min((self.update_interval or POLL_INTERVAL) * 2, MAX_POLL_INTERVAL)
             self._async_note_unreachable()
             raise UpdateFailed(f"Unable to read Edifier speaker: {exc}") from exc
-        self._failed_connects = 0
         self.update_interval = POLL_INTERVAL
         self._async_clear_unreachable()
         return state
