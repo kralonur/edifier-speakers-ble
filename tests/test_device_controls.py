@@ -89,6 +89,8 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             ("M90", "_eq_records", b"\x10\x09" + b"\x00" * 40),
             ("M60", "_eq_records", b"\x03\x06" + bytes((9,)) + b"\x00" * 35),
             ("M90", "_eq_records", records_for("M90")[:-1]),
+            ("M90", "_eq_records", records_for("M90").replace(b"\x00\x3e", b"\x00\x40", 1)),
+            ("M60", "_eq_records", records_for("M60").replace(b"\x00\x3e", b"\x00\x00", 1)),
             ("M90", "_eq_profile_name", records_for("M90") + b"\x00\x00"),
             ("M60", "_eq_profile_name", b"\x03\x05"),
             ("M60", "_eq_profile_name", b"\x03\x06" + b"\x00" * 37),          # date missing

@@ -372,9 +372,12 @@ class EdifierDevice:
         if len(data) < minimum or data[:2] != bytes((fmt, len(frequencies))):
             raise ProtocolError("Unexpected custom EQ response")
         records = tuple(data[2 + index * size:2 + (index + 1) * size] for index in range(len(frequencies)))
+        offset = 2 if self.model == "M60" else 1
         for index, (record, frequency) in enumerate(zip(records, frequencies)):
-            offset = 2 if self.model == "M60" else 1
-            if record[0] != index or int.from_bytes(record[offset:offset + 2], "big") != frequency:
+            # M60 stores editable centers. Identify bands by index and preserve
+            # the actual frequency/filter/Q bytes when writing a gain.
+            stored = int.from_bytes(record[offset:offset + 2], "big")
+            if record[0] != index or stored == 0 or (self.model == "M90" and stored != frequency):
                 raise ProtocolError("Unexpected custom EQ band record")
         return records
 

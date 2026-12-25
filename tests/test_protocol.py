@@ -439,6 +439,13 @@ class DeviceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await device.change("eq_band_0", 0.5), {"eq_gains": (0.5,) + (0.0,) * 5})
         self.assertEqual(client.writes[-2], bytes.fromhex("AA EC 44 00 06 00 00 00 3E 07 07 2C"))
 
+        # An M60 can store a non-default center (issue #1). Change only the gain.
+        records[2] = bytes.fromhex("02 00 05 DC 00 07")  # 1,500 Hz instead of 1,000
+        self.assertEqual(await device._eq_gains(), (0.5, 0.0, -3.0, 0.0, 0.0, 0.0))
+        changed = await device.change("eq_band_2", 1.0)
+        self.assertEqual(changed["eq_gains"][2], 1.0)
+        self.assertEqual(client.writes[-2], frames.build_frame(0x44, bytes.fromhex("02 00 05 DC 08 07")))
+
     async def test_avrcp_commands_do_not_wait_for_ack_on_both_models(self):
         expected = {
             "play": "AA EC C2 00 01 00 59",
