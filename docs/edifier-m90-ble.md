@@ -102,7 +102,9 @@ Query `AA EC D5 00 00 6B` returns one preset byte; set `0xC4` with one byte. All
 
 ### Custom EQ
 
-Query `AA EC 43 00 00 D9`. M90 layout: `<format=10> <band_count=09> <nine 4-byte records> <4-byte date> [<UTF-8 name>]`; each record is `<index> <freq_hi> <freq_lo> <gain>`. ConneX band centers: 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz. The tested unit's 9 baseline gain codes were `06` (0 dB in the app); its exact date suffix is omitted as unit-specific.
+Query `AA EC 43 00 00 D9`. M90 layout: `<format=10> <band_count=09> <nine 4-byte records> [<4-byte date> [<UTF-8 name>]]`; each record is `<index> <freq_hi> <freq_lo> <gain>`. ConneX band centers: 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz. The tested unit's 9 baseline gain codes were `06` (0 dB in the app); its exact date suffix is omitted as unit-specific.
+
+An [independent M90 capture on firmware 2.5.1](https://github.com/Xeriioo/edifier-ctl/blob/c71381bb83cb7b93a9ab3aed7da41e1061945eee/docs/PROTOCOL-M90.md#L123-L130) reports a **38-byte payload** for a profile that has never been named: the two-byte header and all nine bands, without a date or name. The bands are valid in either layout.
 
 `0x44` sets one 4-byte record. Band 0 `06 → 07 → 06` used `AA EC 44 00 04 00 00 3E 07 23` and restore `AA EC 44 00 04 00 00 3E 06 22`; both ACKed `BB EC 44 00 01 01 ED`, changed band 0 in read-back, then restored the original EQ frame. Other M90 bands' writes were **not** individually verified. App gain scale, not an acoustic measurement: `(code − 6) × 0.5 dB`; `06` maps to 0 dB. Behavior above the documented range is not independently established here.
 

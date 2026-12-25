@@ -141,6 +141,9 @@
     "playback_command_failed": {
       "message": "Unable to send {action}: {error}"
     },
+    "empty_name": {
+      "message": "Enter a name before saving."
+    },
     "change_failed": {
       "message": "Unable to change {field}: {error}"
     },

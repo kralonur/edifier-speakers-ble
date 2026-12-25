@@ -367,7 +367,8 @@ class EdifierDevice:
         frequencies = EQ_FREQUENCIES[self.model_name]
         size = 6 if self.model == "M60" else 4
         fmt = 3 if self.model == "M60" else 0x10
-        minimum = 2 + len(frequencies) * size + (4 if self.model == "M90" else 0)
+        # Both models can omit the entire date/name suffix on an unnamed profile.
+        minimum = 2 + len(frequencies) * size
         if len(data) < minimum or data[:2] != bytes((fmt, len(frequencies))):
             raise ProtocolError("Unexpected custom EQ response")
         records = tuple(data[2 + index * size:2 + (index + 1) * size] for index in range(len(frequencies)))
@@ -468,7 +469,7 @@ class EdifierDevice:
         end = 2 + count * size
         if len(data) < end or data[:2] != bytes((3 if self.model == "M60" else 0x10, count)):
             raise ProtocolError("Unexpected custom EQ profile response")
-        if len(data) == end and self.model == "M60":
+        if len(data) == end:
             return ""
         if len(data) < end + 4:
             raise ProtocolError("Missing custom EQ profile date")

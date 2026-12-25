@@ -109,6 +109,36 @@ class AdvancedEntityTests(unittest.IsolatedAsyncioTestCase):
             else:
                 self.assertEqual(entities["select"][-1].current_option, "44.1/48 kHz preference")
 
+    async def test_unnamed_eq_profile_is_available_but_missing_profile_is_not(self):
+        try:
+            text = importlib.import_module("custom_components.edifier_ble.text")
+            from homeassistant.exceptions import ServiceValidationError
+        except ModuleNotFoundError as exc:
+            if exc.name == "homeassistant":
+                self.skipTest("Home Assistant is not installed")
+            raise
+        for model in ("M60", "M90"):
+            with self.subTest(model=model):
+                data = SimpleNamespace(device_name=f"EDIFIER {model}", eq_profile_name="")
+                coordinator = SimpleNamespace(device=SimpleNamespace(model=model), data=data, async_change=AsyncMock())
+                entry = SimpleNamespace(runtime_data=coordinator, unique_id="test-speaker")
+                created = []
+                await text.async_setup_entry(None, entry, created.extend)
+                device_name, profile = created
+                self.assertEqual(device_name.native_min, 1)
+                self.assertTrue(profile.available)
+                self.assertEqual(profile.state, "")
+                self.assertEqual(profile.native_min, 0)
+                with self.assertRaises(ServiceValidationError) as failure:
+                    await profile.async_set_value("")
+                self.assertEqual(failure.exception.translation_key, "empty_name")
+                coordinator.async_change.assert_not_awaited()
+                await profile.async_set_value("Studio")
+                coordinator.async_change.assert_awaited_once_with("eq_profile_name", "Studio")
+                data.eq_profile_name = None
+                self.assertFalse(profile.available)
+                self.assertIsNone(profile.state)
+
     async def test_platforms_load_before_the_first_successful_read(self):
         """Entities must be addable while the speaker is unreachable (data is None)."""
         try:

@@ -24,7 +24,7 @@ def records_for(model: str) -> bytes:
             body += bytes((index, 0)) + frequency.to_bytes(2, "big") + bytes((6, 7))
         else:
             body += bytes((index,)) + frequency.to_bytes(2, "big") + bytes((6,))
-    return header + body + (b"\x00" * 4 if model == "M90" else b"")
+    return header + body
 
 
 class ControlTests(unittest.IsolatedAsyncioTestCase):
@@ -88,6 +88,8 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             ("M60", "_eq_records", b"\x03\x05" + b"\x00" * 40),
             ("M90", "_eq_records", b"\x10\x09" + b"\x00" * 40),
             ("M60", "_eq_records", b"\x03\x06" + bytes((9,)) + b"\x00" * 35),
+            ("M90", "_eq_records", records_for("M90")[:-1]),
+            ("M90", "_eq_profile_name", records_for("M90") + b"\x00\x00"),
             ("M60", "_eq_profile_name", b"\x03\x05"),
             ("M60", "_eq_profile_name", b"\x03\x06" + b"\x00" * 37),          # date missing
             ("M60", "_eq_profile_name", b"\x03\x06" + b"\x00" * 36 + b"\x00" * 4 + b"\xff\xfe"),
@@ -301,9 +303,16 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         device, _client = await self.connect("M60", AnswerAll(answer))
         self.assertEqual(await device.change("eq_profile_name", "Studio"), {"eq_profile_name": "Studio"})
 
-    async def test_eq_profile_name_without_a_name_is_empty_on_m60(self):
-        device, _client = await self.connect("M60", AnswerAll(lambda data: (0xBB, data[1], 0x43, records_for("M60"))))
-        self.assertEqual(await device.read_eq_profile_name(), "")
+    async def test_unnamed_eq_profiles_with_and_without_a_date(self):
+        for model in ("M60", "M90"):
+            for suffix in (b"", bytes(4)):
+                with self.subTest(model=model, suffix=suffix):
+                    payload = records_for(model) + suffix
+                    device, _client = await self.connect(
+                        model, AnswerAll(lambda data, p=payload: (0xBB, data[1], 0x43, p))
+                    )
+                    self.assertEqual(await device.read_eq_profile_name(), "")
+                    self.assertEqual(await device._eq_gains(), (0.0,) * len(protocol.EQ_FREQUENCIES[model]))
 
     async def test_eq_band_write_is_verified_on_both_models(self):
         for model, preset in (("M60", "Customized"), ("M90", "Custom")):

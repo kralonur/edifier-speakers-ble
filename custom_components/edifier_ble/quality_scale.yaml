@@ -159,7 +159,7 @@ rules:
       entities for both models and asserts every translation key is defined.
   exception-translations:
     status: done
-    comment: Every user-facing error is raised with a translation key and placeholders (no_connectable_adapter, link_command_failed, disruptive_command_failed, playback_command_failed, change_failed, change_not_applied), defined in strings.json and translations/en.json. A test asserts each key is defined, used and fed with the placeholders its message uses.
+    comment: Every user-facing error is raised with a translation key and placeholders (no_connectable_adapter, link_command_failed, disruptive_command_failed, playback_command_failed, empty_name, change_failed, change_not_applied), defined in strings.json and translations/en.json. A test asserts each key is defined, used and fed with the placeholders its message uses.
   icon-translations:
     status: done
     comment: >-
