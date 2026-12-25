@@ -2,8 +2,14 @@
   "domain": "edifier_ble",
   "name": "Edifier BLE",
   "bluetooth": [
-    {"local_name": "EDIFIER *", "connectable": true},
-    {"local_name": "Edifier *", "connectable": true},
+    {"local_name": "EDI[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "EDi[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "EdI[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "Edi[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "eDI[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "eDi[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "edI[Ff][Ii][Ee][Rr] *", "connectable": true},
+    {"local_name": "edi[Ff][Ii][Ee][Rr] *", "connectable": true},
     {"service_uuid": "0000f600-0000-1000-8000-00805f9b34fb", "connectable": true},
     {"service_uuid": "00004503-0000-1000-8000-00805f9b34fb", "connectable": true}
   ],

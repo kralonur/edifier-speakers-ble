@@ -1,6 +1,7 @@
 """HA config-flow regression tests; require Home Assistant to be installed."""
 
 import importlib
+from itertools import product
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,24 +38,39 @@ class ManifestDiscoveryTests(unittest.TestCase):
         manifest = json.loads((Path(__file__).parent.parent / "custom_components/edifier_ble/manifest.json").read_text())
         self.assertIn("bluetooth_adapters", manifest["dependencies"])
 
+    def _check_discovery(self, info, expected):
+        from homeassistant.components.bluetooth.match import BluetoothMatcherIndex, ble_device_matches
+
+        # HA indexes the first three literal name characters before trying fnmatch.
+        matchers = _matchers()
+        index = BluetoothMatcherIndex()
+        for matcher in matchers:
+            self.assertTrue(index.add(matcher))
+        index.build()
+        direct = [matcher for matcher in matchers if ble_device_matches(matcher, info)]
+        self.assertEqual(bool(direct), expected, info)
+        self.assertCountEqual(index.match(info), direct, info)
+        if expected:
+            info.connectable = False
+            self.assertFalse(any(ble_device_matches(matcher, info) for matcher in matchers), info)
+            self.assertFalse(index.match(info), info)
+
     def test_manifest_matchers_cover_observed_edifier_names(self):
-        _config_flow_module(self)  # loads the package only when Home Assistant is present
-        from homeassistant.components.bluetooth.match import ble_device_matches
+        _config_flow_module(self)
         for name in ("EDIFIER BLE", "EDIFIER M60", "EDIFIER M90", "Edifier M60"):
-            matched = any(ble_device_matches(matcher, _service_info(name)) for matcher in _matchers())
-            self.assertTrue(matched, f"manifest matchers must accept {name!r}")
-        for name in ("Xiaomi Tag", "Oclean Se", ""):
-            matched = any(ble_device_matches(matcher, _service_info(name)) for matcher in _matchers())
-            self.assertFalse(matched, f"manifest matchers must reject {name!r}")
+            self._check_discovery(_service_info(name), True)
+        for letters in product(*zip("EDIFIER", "edifier")):
+            self._check_discovery(_service_info("".join(letters) + " M60"), True)
+        for name in ("Xiaomi Tag", "Oclean Se", "", "EDITION M60", "EDIFIERX M60", "Not Edifier M60"):
+            self._check_discovery(_service_info(name), False)
 
     def test_manifest_matchers_accept_edifier_service_uuids(self):
         """The M60 advertises without a name, so discovery must match its ConneX UUID."""
         _config_flow_module(self)
-        from homeassistant.components.bluetooth.match import ble_device_matches
         for uuid in ("0000f600-0000-1000-8000-00805f9b34fb", "00004503-0000-1000-8000-00805f9b34fb"):
-            info = _service_info("", address="AA:BB:CC:11:22:44", service_uuids=[uuid])
-            self.assertTrue(any(ble_device_matches(matcher, info) for matcher in _matchers()),
-                            f"manifest matchers must accept {uuid}")
+            for name in ("", "Living Room", "Edifier M60"):
+                self._check_discovery(_service_info(name, service_uuids=[uuid]), True)
+        self._check_discovery(_service_info("", service_uuids=["0000180f-0000-1000-8000-00805f9b34fb"]), False)
 
 
 class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
@@ -104,6 +120,11 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(options["AA:BB:CC:11:22:33"], "EDIFIER M60 (AA:BB:CC:11:22:33)")
             await flow.async_step_user({"address": "AA:BB:CC:11:22:33"})
         flow.async_step_bluetooth.assert_awaited_once_with(speaker)
+
+    async def test_manual_discovery_still_accepts_edifier_prefixes(self):
+        module = _config_flow_module(self)
+        for name in ("eDiFiEr M60", "edifier", "EDIFIER-M60"):
+            self.assertTrue(module._is_edifier(_service_info(name)), name)
 
     async def test_user_step_aborts_when_nothing_is_discovered(self):
         module = _config_flow_module(self)
