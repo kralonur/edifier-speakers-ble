@@ -182,11 +182,17 @@ class ConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         flow._address = "AA:BB:CC:11:22:33"
         flow.async_show_form = Mock(return_value={"type": "form", "step_id": "bluetooth_confirm"})
         flow.async_create_entry = Mock(return_value={"type": "create_entry"})
-        broken = SimpleNamespace(identify=AsyncMock(side_effect=OSError("asleep")), close=AsyncMock())
-        with patch.object(module, "make_device", return_value=broken):
-            first = await flow.async_step_bluetooth_confirm({})
-        self.assertEqual(first["step_id"], "bluetooth_confirm")
-        flow.async_show_form.assert_called_with(step_id="bluetooth_confirm", errors={"base": "cannot_connect"})
+        from custom_components.edifier_ble.protocol.frames import ProtocolError
+
+        for error in (OSError("asleep"), ProtocolError("No GATT services")):
+            broken = SimpleNamespace(identify=AsyncMock(side_effect=error), close=AsyncMock())
+            with patch.object(module, "make_device", return_value=broken):
+                retry = await flow.async_step_bluetooth_confirm({})
+            self.assertEqual(retry["step_id"], "bluetooth_confirm")
+            flow.async_show_form.assert_called_with(step_id="bluetooth_confirm", errors={"base": "cannot_connect"})
+            broken.close.assert_awaited_once()
+            flow.async_create_entry.assert_not_called()
+
         working = SimpleNamespace(identify=AsyncMock(return_value="M60"), close=AsyncMock())
         with patch.object(module, "make_device", return_value=working):
             second = await flow.async_step_bluetooth_confirm({})

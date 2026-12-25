@@ -25,6 +25,7 @@ def reply(kind, app, opcode, payload):
 class FakeServices:
     def __init__(self, model):
         self.model = model
+        self.services = {1: model} if model else {}
 
     def get_service(self, uuid):
         return uuid == protocol.SERVICES.get(self.model)
@@ -499,6 +500,17 @@ class DeviceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await device.change("eq", preset), {"eq": preset})
             self.assertEqual(client.writes[-2][5], protocol.PRESETS[model][preset])
 
+    async def test_empty_gatt_is_retryable(self):
+        asleep = FakeClient(None, {})
+        awake = FakeClient("M60", {})
+        device = protocol.EdifierDevice(lambda: object(), AsyncMock(side_effect=[asleep, awake]))
+        self.addAsyncCleanup(device.close)
+        with self.assertRaises(frames.ProtocolError) as error:
+            await device.identify()
+        self.assertNotIsInstance(error.exception, frames.UnsupportedDevice)
+        self.assertFalse(asleep.is_connected)
+        self.assertEqual(await device.identify(), "M60")
+
     async def test_unsupported_gatt_is_rejected(self):
         client = FakeClient("M60", {})
         client.services = FakeServices("unsupported")
@@ -507,7 +519,7 @@ class DeviceTests(unittest.IsolatedAsyncioTestCase):
             return client
 
         device = protocol.EdifierDevice(lambda: object(), connector)
-        with self.assertRaises(frames.ProtocolError):
+        with self.assertRaises(frames.UnsupportedDevice):
             await device.identify()
         self.assertFalse(client.is_connected)
 

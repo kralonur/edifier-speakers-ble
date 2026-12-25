@@ -221,8 +221,12 @@ class EdifierDevice:
             raise ProtocolError("Speaker is not reachable by a connectable Bluetooth adapter")
         client = await self._connector(device, self._disconnected)
         try:
-            models = [model for model, uuid in SERVICES.items() if client.services.get_service(uuid)]
-            if len(models) != 1 or not client.services.get_characteristic(NOTIFY_UUID) or not client.services.get_characteristic(WRITE_UUID):
+            services = client.services
+            # An idle M60 can accept the link before exposing any services.
+            if not services.services:
+                raise ProtocolError("No GATT services available; wake the speaker and retry")
+            models = [model for model, uuid in SERVICES.items() if services.get_service(uuid)]
+            if len(models) != 1 or not services.get_characteristic(NOTIFY_UUID) or not services.get_characteristic(WRITE_UUID):
                 raise UnsupportedDevice("Unsupported Edifier GATT profile")
             if self.model is not None and self.model != models[0]:
                 raise ProtocolError("Speaker model changed at this Bluetooth address")

@@ -34,7 +34,7 @@ Unless a section says otherwise, documented controls were exercised on a physica
 
 **Observed on tested hardware (not guarantees for every host or firmware)**
 
-- **M60 observations on a desktop Linux PC (firmware 2.4.1):** with no music, four BLE connections succeeded but exposed **0 GATT services**; with phone audio streaming, the PC read the full control state. Idle connects sometimes took about 30 seconds, and advertisements varied by input state. These observations do not establish behavior on every host or firmware. See the [M60 reference](docs/edifier-m60-ble.md).
+- **M60 observations on a desktop Linux PC (firmware 2.4.1):** with no music, four BLE connections succeeded but exposed **0 GATT services**; with phone audio streaming, the PC read the full control state. Idle connects sometimes took about 30 seconds, and advertisements varied by input state. If no services appear during setup, Home Assistant lets you retry. Wake the speaker and try again. These observations do not establish behavior on every host or firmware. See the [M60 reference](docs/edifier-m60-ble.md).
 - Playback buttons forward AVRCP without an ACK or state query: M60's effect was observed at a host player, M90's player-side effect was not documented, and play/pause state plus track metadata stay unknown.
 - Audio `0x68` values are UI codes from the app; `09` was never observed on either model.
 The integration does not require Classic Bluetooth pairing. M60 protocol reads have been verified on a PC,
