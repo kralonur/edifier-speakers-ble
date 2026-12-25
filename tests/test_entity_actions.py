@@ -76,10 +76,12 @@ class StatusSensorTests(unittest.TestCase):
         sensor = modules["sensor"].EdifierStatusSensor(entry, "firmware")
         self.assertEqual(sensor._attr_unique_id, "entry-1_firmware")
         info = sensor.device_info
-        self.assertEqual(info["identifiers"], {("edifier_ble", "entry-1")})
-        self.assertEqual(info["model"], "M90")
-        self.assertEqual(info["sw_version"], "2.5.1")
-        self.assertEqual(info["name"], "Edifier M90")
+        if type(info) is dict:  # HA 2026.9 DeviceInfo was a TypedDict.
+            info = SimpleNamespace(**info)
+        self.assertEqual(info.identifiers, {("edifier_ble", "entry-1")})
+        self.assertEqual(info.model, "M90")
+        self.assertEqual(info.sw_version, "2.5.1")
+        self.assertEqual(info.name, "Edifier M90")
 
 
 class WritableEntityTests(unittest.IsolatedAsyncioTestCase):

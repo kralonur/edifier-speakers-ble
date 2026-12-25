@@ -33,7 +33,7 @@ rules:
     comment: config_flow.py is at 100% statement coverage; tests cover the confirmation form both ways, a device without the Edifier profile, a connection error followed by a successful retry, an address that is not advertising, and the uniqueness guard.
   dependency-transparency:
     status: done
-    comment: No requirements of its own. bleak and bleak-retry-connector come pinned from Home Assistant's bluetooth integration (4.7.0), which bluetooth_adapters depends on.
+    comment: No requirements of its own. bleak and bleak-retry-connector come pinned from Home Assistant's bluetooth integration, which bluetooth_adapters depends on.
   docs-actions:
     status: exempt
     comment: The rule documents service actions an integration provides; this one provides none.
@@ -103,7 +103,7 @@ rules:
     comment: Bluetooth pairing is out of scope; there are no credentials to reauthenticate.
   test-coverage:
     status: done
-    comment: Statement coverage 100% and branch coverage 99% across the integration modules, measured with coverage inside the Home Assistant container (106 tests, no hardware).
+    comment: CI enforces at least 95% combined statement and branch coverage inside the Home Assistant container, with mocked BLE.
 
   # --- Gold -------------------------------------------------------------------
   devices:
