@@ -100,6 +100,14 @@ class SetupEntryTests(unittest.IsolatedAsyncioTestCase):
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=False)
         self.assertFalse(await module.async_unload_entry(hass, entry))
 
+    async def test_removal_deletes_only_this_entrys_repair_without_runtime_data(self):
+        module = _module(self)
+        hass = SimpleNamespace()
+        entry = SimpleNamespace(entry_id="entry-1")
+        with patch.object(module.ir, "async_delete_issue") as delete:
+            await module.async_remove_entry(hass, entry)
+        delete.assert_called_once_with(hass, module.DOMAIN, "unreachable_entry-1")
+
 
 class MigrationTests(unittest.TestCase):
     def test_migration_removes_old_entities_and_reveals_disabled_ones(self):

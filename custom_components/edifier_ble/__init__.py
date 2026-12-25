@@ -6,11 +6,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from .bluetooth_device import async_clear_stale_connections, make_device
 from .const import CONF_MODEL, DOMAIN, PLATFORMS
-from .coordinator import EdifierCoordinator
+from .coordinator import EdifierCoordinator, unreachable_issue_id
 
 type EdifierConfigEntry = ConfigEntry[EdifierCoordinator]
 
@@ -83,3 +83,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: EdifierConfigEntry) -> 
         return False
     await entry.runtime_data.device.close()
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EdifierConfigEntry) -> None:
+    """Withdraw this speaker's repair on removal, not on reload."""
+    ir.async_delete_issue(hass, DOMAIN, unreachable_issue_id(entry))

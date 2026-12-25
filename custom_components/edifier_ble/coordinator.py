@@ -29,6 +29,11 @@ POLL_INTERVAL = timedelta(minutes=2)
 MAX_POLL_INTERVAL = timedelta(minutes=30)
 
 
+def unreachable_issue_id(entry: ConfigEntry) -> str:
+    """Identify the speaker's repair even when its entry is not loaded."""
+    return f"unreachable_{entry.entry_id}"
+
+
 class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
     """One periodic state read and one serialized client per speaker."""
 
@@ -41,7 +46,7 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         self._read_on_advertisement = False
         self._entry_title = entry.title
         self._unreachable_since: datetime | None = None
-        self._repair_issue_id = f"unreachable_{entry.entry_id}"
+        self._repair_issue_id = unreachable_issue_id(entry)
         self._event_task: asyncio.Task[None] | None = None
         device.event_callback = self._handle_device_event
         device.link_callback = self.async_update_listeners
