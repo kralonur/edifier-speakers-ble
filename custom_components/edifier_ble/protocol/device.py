@@ -206,9 +206,12 @@ class EdifierDevice:
             self.link_callback()
 
     async def _disconnect(self) -> None:
-        client, self._client = self._client, None
+        # Keep the client until disconnect finishes so close() can retry if
+        # unload cancels an in-flight background read during this await.
+        client = self._client
         if client is not None and client.is_connected:
             await client.disconnect()
+        self._client = None
         self._notify_link()
 
     async def _connect(self) -> BleakClient:

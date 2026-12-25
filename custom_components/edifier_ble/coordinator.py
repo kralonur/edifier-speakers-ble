@@ -41,6 +41,7 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         super().__init__(hass, _LOGGER, config_entry=entry, name="Edifier BLE", update_interval=POLL_INTERVAL)
         self.device = device
         self._address: str = entry.data[CONF_ADDRESS]
+        self._closed = False
         # Set when a read was skipped or the speaker went away: the next
         # advertisement then triggers one read instead of waiting for the timer.
         self._read_on_advertisement = False
@@ -48,17 +49,31 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         self._unreachable_since: datetime | None = None
         self._repair_issue_id = unreachable_issue_id(entry)
         self._event_task: asyncio.Task[None] | None = None
-        device.event_callback = self._handle_device_event
+        device.event_callback = self.async_schedule_refresh
         device.link_callback = self.async_update_listeners
 
-    def _handle_device_event(self) -> None:
-        """Re-read state right away instead of waiting for the next poll.
-
-        Called from the BLE notification callback, so it only schedules work.
-        """
-        if self._event_task is not None and not self._event_task.done():
+    @callback
+    def async_schedule_refresh(self) -> None:
+        """Queue the initial or event read without running it inside a BLE callback."""
+        if self._closed or (self._event_task is not None and not self._event_task.done()):
             return
-        self._event_task = self.hass.async_create_task(self._async_refresh_from_event())
+        assert self.config_entry is not None
+        self._event_task = self.config_entry.async_create_background_task(
+            self.hass, self._async_refresh_from_event(), "edifier_ble refresh", eager_start=False
+        )
+
+    async def async_shutdown(self) -> None:
+        """Drain pending reads before closing GATT, including on setup failure."""
+        # HA also calls this via DataUpdateCoordinator's entry unload hook.
+        if self._closed:
+            return
+        self._closed = True
+        self.device.event_callback = self.device.link_callback = None
+        await super().async_shutdown()
+        if self._event_task is not None and not self._event_task.done():
+            self._event_task.cancel()
+            await asyncio.gather(self._event_task, return_exceptions=True)
+        await self.device.close()
 
     @callback
     def _async_bluetooth_callback(self, service_info: object, _change: object) -> None:
@@ -68,20 +83,22 @@ class EdifierCoordinator(DataUpdateCoordinator[SpeakerState]):
         never trigger a read: an unreachable speaker that keeps advertising
         would otherwise cause a connect attempt per advertisement.
         """
+        if self._closed:
+            return
         self.device.set_ble_device(getattr(service_info, "device", None))
         if not self._read_on_advertisement:
             return
         if self.config_entry is not None and self.config_entry.pref_disable_polling:
             return
         self._read_on_advertisement = False
-        self._handle_device_event()
+        self.async_schedule_refresh()
 
     @callback
     def _async_unavailable(self, _service_info: object) -> None:
         """Home Assistant stopped seeing the speaker, so report it offline."""
         # A connected speaker normally stops advertising; the GATT link is
         # stronger evidence of reachability than the advertisement timer.
-        if self.device.is_connected:
+        if self._closed or self.device.is_connected:
             return
         # The cached BLEDevice is stale now; connecting with it would only time out.
         self.device.set_ble_device(None)

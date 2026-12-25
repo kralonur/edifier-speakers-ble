@@ -67,13 +67,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: EdifierConfigEntry) -> b
         )
         _migrate_entities(hass, entry)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    except Exception:
-        await device.close()
+        coordinator.async_schedule_refresh()
+    except BaseException:
+        await coordinator.async_shutdown()
         raise
-    # A mismatch is still rejected by _connect() on every connection attempt.
-    entry.async_create_background_task(
-        hass, coordinator.async_refresh(), "edifier_ble initial refresh"
-    )
     return True
 
 
@@ -81,7 +78,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: EdifierConfigEntry) -> 
     """Unload platforms, then release notifications and GATT resources."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    await entry.runtime_data.device.close()
+    await entry.runtime_data.async_shutdown()
     return True
 
 

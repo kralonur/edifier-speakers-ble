@@ -219,7 +219,8 @@ class SetupTests(unittest.TestCase):
         setup = source[source.index("async def async_setup_entry"):source.index("async def async_unload_entry")]
         self.assertNotIn("await coordinator.async_refresh()", setup,
                          "the first read must not block Home Assistant's start-up")
-        self.assertIn("async_create_background_task", setup, "the first read must still happen")
+        self.assertLess(setup.index("async_forward_entry_setups"), setup.index("coordinator.async_schedule_refresh()"),
+                        "the first read must be scheduled after platform setup")
         self.assertLess(setup.index("entry.runtime_data = coordinator"),
                         setup.index("async_forward_entry_setups"),
                         "platforms need runtime_data before they are set up")

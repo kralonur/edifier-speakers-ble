@@ -500,6 +500,15 @@ class DeviceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await device.change("eq", preset), {"eq": preset})
             self.assertEqual(client.writes[-2][5], protocol.PRESETS[model][preset])
 
+    async def test_close_retries_an_interrupted_disconnect(self):
+        client = FakeClient("M60", {})
+        device = protocol.EdifierDevice(lambda: object(), AsyncMock(return_value=client))
+        # Unload can cancel the background read during its final disconnect.
+        with patch.object(client, "disconnect", side_effect=asyncio.CancelledError), self.assertRaises(asyncio.CancelledError):
+            await device.identify()
+        await device.close()
+        self.assertFalse(client.is_connected)
+
     async def test_empty_gatt_is_retryable(self):
         asleep = FakeClient(None, {})
         awake = FakeClient("M60", {})

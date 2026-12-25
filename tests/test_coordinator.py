@@ -18,15 +18,15 @@ def _coordinator(test):
     task = Mock()
     task.done.return_value = False
 
-    def async_create_task(coro):
+    def async_create_background_task(hass, coro, name, *, eager_start):
         coro.close()
         created.append(coro)
         return task
 
     hass = MagicMock()
-    hass.async_create_task = async_create_task
     device = MagicMock()
     entry = MagicMock()
+    entry.async_create_background_task = async_create_background_task
     entry.pref_disable_polling = False
     return module, device, created, task, module.EdifierCoordinator(hass, entry, device)
 
@@ -34,14 +34,14 @@ def _coordinator(test):
 class DeviceEventTests(unittest.IsolatedAsyncioTestCase):
     async def test_speaker_initiated_change_schedules_one_reread(self):
         _module, device, created, task, coordinator = _coordinator(self)
-        self.assertEqual(device.event_callback, coordinator._handle_device_event)
+        coordinator.config_entry.pref_disable_polling = True  # notifications are not polls
         coordinator.async_refresh = AsyncMock()
-        coordinator._handle_device_event()
+        device.event_callback()
         self.assertEqual(len(created), 1)
-        coordinator._handle_device_event()  # A read is already pending: no second one.
+        device.event_callback()  # A read is already pending: no second one.
         self.assertEqual(len(created), 1)
         task.done.return_value = True
-        coordinator._handle_device_event()
+        device.event_callback()
         self.assertEqual(len(created), 2)
 
     async def test_bluetooth_advertisement_only_refreshes_the_device_object(self):
@@ -128,9 +128,9 @@ class CoordinatorCommandTests(unittest.IsolatedAsyncioTestCase):
                 await coordinator._async_update_data()
         device.read_state.assert_not_awaited()
         self.assertEqual(coordinator.update_interval, module.POLL_INTERVAL)
-        coordinator._handle_device_event = Mock()
+        coordinator.async_schedule_refresh = Mock()
         coordinator._async_bluetooth_callback(SimpleNamespace(device="fresh-device"), None)
-        coordinator._handle_device_event.assert_called_once()  # read as soon as it is back
+        coordinator.async_schedule_refresh.assert_called_once()  # read as soon as it is back
 
     async def test_failed_connects_back_off_and_a_success_resets(self):
         module, device, coordinator = self.prepare()

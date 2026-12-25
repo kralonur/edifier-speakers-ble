@@ -1,5 +1,6 @@
 """Setup, unload and migration tests with Home Assistant's own services mocked."""
 
+import asyncio
 import importlib
 from types import SimpleNamespace
 import unittest
@@ -22,17 +23,10 @@ def _entry(module, model: str = "M90", unique_id: str = "AA:BB:CC:22:33:55"):
         entry_id="entry-1",
         title=f"Edifier {model}",
         async_on_unload=Mock(),
-        async_create_background_task=Mock(),
+        async_create_background_task=Mock(
+            side_effect=lambda hass, coro, name, **kwargs: asyncio.create_task(coro)
+        ),
         runtime_data=None,
-    )
-
-
-def _coordinator(device):
-    return SimpleNamespace(
-        device=device,
-        async_refresh=Mock(),  # only handed to the mocked background task
-        _async_bluetooth_callback=Mock(),
-        _async_unavailable=Mock(),
     )
 
 
@@ -41,24 +35,26 @@ class SetupEntryTests(unittest.IsolatedAsyncioTestCase):
         module = _module(self)
         entry = _entry(module)
         device = SimpleNamespace(model=None, close=AsyncMock())
-        coordinator = _coordinator(device)
         hass = SimpleNamespace(config_entries=SimpleNamespace(async_forward_entry_setups=AsyncMock()))
         with (
             patch.object(module.bluetooth, "async_scanner_count", return_value=1),
             patch.object(module, "async_clear_stale_connections", AsyncMock()) as clear,
             patch.object(module, "make_device", return_value=device),
-            patch.object(module, "EdifierCoordinator", return_value=coordinator),
+            patch.object(module.EdifierCoordinator, "async_refresh", AsyncMock()) as refresh,
             patch.object(module, "_migrate_entities") as migrate,
             patch.object(module.bluetooth, "async_register_callback", Mock(return_value=Mock())),
             patch.object(module.bluetooth, "async_track_unavailable", Mock(return_value=Mock())),
         ):
             self.assertTrue(await module.async_setup_entry(hass, entry))
+            refresh.assert_not_awaited()
+            await asyncio.sleep(0)
+            refresh.assert_awaited_once()
         clear.assert_awaited_once_with(entry.data[module.CONF_ADDRESS])
-        self.assertIs(entry.runtime_data, coordinator)
+        self.assertIs(entry.runtime_data.device, device)
         self.assertEqual(device.model, "M90")  # the confirmed model is applied before any read
         migrate.assert_called_once_with(hass, entry)
         hass.config_entries.async_forward_entry_setups.assert_awaited_once()
-        self.assertEqual(entry.async_on_unload.call_count, 2)  # advertisement callback + availability
+        self.assertEqual(entry.async_on_unload.call_count, 3)  # coordinator + both BLE callbacks
         entry.async_create_background_task.assert_called_once()  # the first read starts after setup
 
     async def test_setup_refuses_to_load_without_a_connectable_scanner(self):
@@ -72,15 +68,17 @@ class SetupEntryTests(unittest.IsolatedAsyncioTestCase):
         module = _module(self)
         entry = _entry(module)
         device = SimpleNamespace(model=None, close=AsyncMock())
-        coordinator = _coordinator(device)
-        hass = SimpleNamespace(
-            config_entries=SimpleNamespace(async_forward_entry_setups=AsyncMock(side_effect=RuntimeError("boom")))
-        )
+
+        async def fail_setup(entry, platforms):
+            device.event_callback()
+            raise RuntimeError("boom")
+
+        hass = SimpleNamespace(config_entries=SimpleNamespace(async_forward_entry_setups=fail_setup))
         with (
             patch.object(module.bluetooth, "async_scanner_count", return_value=1),
             patch.object(module, "async_clear_stale_connections", AsyncMock()),
             patch.object(module, "make_device", return_value=device),
-            patch.object(module, "EdifierCoordinator", return_value=coordinator),
+            patch.object(module.EdifierCoordinator, "async_refresh", AsyncMock()) as refresh,
             patch.object(module, "_migrate_entities"),
             patch.object(module.bluetooth, "async_register_callback", Mock(return_value=Mock())),
             patch.object(module.bluetooth, "async_track_unavailable", Mock(return_value=Mock())),
@@ -88,17 +86,43 @@ class SetupEntryTests(unittest.IsolatedAsyncioTestCase):
         ):
             await module.async_setup_entry(hass, entry)
         device.close.assert_awaited_once()
-        entry.async_create_background_task.assert_not_called()
+        entry.async_create_background_task.assert_called_once()
+        refresh.assert_not_awaited()  # the queued event was cancelled before it ran
+        self.assertIsNone(device.event_callback)
 
-    async def test_unload_releases_the_device_only_when_platforms_unloaded(self):
+    async def test_unload_drains_events_only_when_platforms_unloaded(self):
         module = _module(self)
-        device = SimpleNamespace(close=AsyncMock())
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(device=device))
-        hass = SimpleNamespace(config_entries=SimpleNamespace(async_unload_platforms=AsyncMock(return_value=True)))
-        self.assertTrue(await module.async_unload_entry(hass, entry))
-        device.close.assert_awaited_once()
-        hass.config_entries.async_unload_platforms = AsyncMock(return_value=False)
-        self.assertFalse(await module.async_unload_entry(hass, entry))
+        entry = _entry(module)
+        order = []
+        device = SimpleNamespace(close=AsyncMock(side_effect=lambda: order.append("close")))
+        hass = SimpleNamespace(config_entries=SimpleNamespace(async_unload_platforms=AsyncMock(side_effect=[False, True])))
+        coordinator = entry.runtime_data = module.EdifierCoordinator(hass, entry, device)
+        notify = device.event_callback
+
+        async def read():
+            try:
+                await asyncio.Future()
+            finally:
+                await asyncio.sleep(0)
+                order.append("drained")
+
+        coordinator.async_refresh = AsyncMock(side_effect=read)
+        with patch.object(module.ir, "async_delete_issue") as delete:
+            self.assertFalse(await module.async_unload_entry(hass, entry))
+            device.close.assert_not_awaited()
+            device.event_callback()
+            await asyncio.sleep(0)
+            coordinator.async_refresh.assert_awaited_once()
+            self.assertTrue(await module.async_unload_entry(hass, entry))
+            await coordinator.async_shutdown()  # HA's entry unload hook
+            delete.assert_not_called()
+        self.assertEqual(order, ["drained", "close"])
+        self.assertIsNone(device.event_callback)
+        self.assertIsNone(device.link_callback)
+        notify()  # a late notification cannot restart work
+        coordinator._async_bluetooth_callback(SimpleNamespace(device="late"), None)
+        coordinator._async_unavailable(None)
+        entry.async_create_background_task.assert_called_once()
 
     async def test_removal_deletes_only_this_entrys_repair_without_runtime_data(self):
         module = _module(self)
