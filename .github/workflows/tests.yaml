@@ -1,11 +1,18 @@
 name: Tests
 
 on:
+  # The release workflow calls this check directly for version tags.
   push:
+    branches: ['**']
+    tags-ignore: ['v[0-9]+.*']
+  workflow_call:
   pull_request:
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -23,7 +30,9 @@ jobs:
             image: "stable"
     continue-on-error: ${{ matrix.homeassistant == 'latest' }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The checks run inside the Home Assistant container for the same reason they
       # do locally: it already has Home Assistant, Python 3.14 and every runtime
