@@ -77,6 +77,37 @@ PYTHONPATH=$PWD python3 -m coverage run --branch --source=custom_components/edif
 python3 -m coverage report
 ```
 
+## Publishing a release
+
+Update the `version` in [manifest.json](custom_components/edifier_ble/manifest.json)
+and add [`release-notes/<tag>.md`](release-notes/) in the same PR. Use `v` plus
+the exact integration version, for example `v0.1.4.md` or `v0.1.4b1.md`. Do not
+use the minimum Home Assistant version from `hacs.json`.
+
+Use plain English, explain upgrade steps, and credit contributors beside the
+change with `@username` and a link. Reports, testing and suggestions can count
+without a merged PR. Verify claims before tagging and leave downloads in Assets.
+
+The [notes check](.github/workflows/check-release-notes.yml) runs on version
+and notes PRs and again on the tag. Use a nonempty file under 10,000 characters,
+replace all template placeholders, and finish with a full changelog link ending
+in `...<tag>` (or `/commits/<tag>` for the first release). Missing or invalid
+notes block publication. The title is the exact tag; there is no generated
+fallback.
+
+After the PR merges into `main`, tag the reviewed commit and push the tag.
+The [release workflow](.github/workflows/release.yml) waits for HACS, Hassfest,
+the pinned Home Assistant test job and the validated notes from that commit.
+The latest Home Assistant job remains advisory. HACS uses the tagged source;
+there is no separate binary or ZIP upload. Only plain `vX.Y.Z` tags publish
+as stable releases. Suffixed versions are prereleases.
+
+To correct a published description, edit its existing file in a PR. On
+`main`, the [sync workflow](.github/workflows/release-notes.yml) updates only
+the matching release body. Adding, renaming or removing a file does not change
+a release. If someone edited the text on GitHub, first merge the live text
+unchanged, then merge your correction separately. Do not retag or rebuild.
+
 ## Branding
 
 The integration icon and logo are the Edifier wordmark as published in Home Assistant's [brands repository](https://github.com/home-assistant/brands/tree/master/core_integrations/edifier_infrared), where the same artwork is used for Home Assistant's own Edifier integration, with the dark-theme variants included. The files are shipped unmodified. Edifier and the Edifier logo are trademarks of Edifier; this integration is unofficial and is not affiliated with or endorsed by Edifier.
