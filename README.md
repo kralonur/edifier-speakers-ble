@@ -1,81 +1,256 @@
-# Edifier Speakers BLE
+# Edifier BLE for Home Assistant
 
-Community documentation for Edifier speakers' **BLE control protocols**. Currently documented: **M60 and M90**. The references combine observations from real hardware with model-specific mappings from the EDIFIER ConneX Android app. They cover GATT discovery, frame format, commands, responses and known limits.
+Control the volume, input and EQ of an [Edifier](https://www.edifier.com/)
+**M60 or M90** over Bluetooth Low Energy (BLE). This unofficial integration
+runs locally. It needs no account, cloud service or Edifier app, and it
+does not stream audio.
 
-## Protocol references
+[Install](#install) · [Compare controls](#speaker-controls) · [Troubleshooting](#troubleshooting) · [M60 protocol](docs/edifier-m60-ble.md) · [M90 protocol](docs/edifier-m90-ble.md)
 
-- [M60 BLE protocol](docs/edifier-m60-ble.md)
-- [M90 BLE protocol](docs/edifier-m90-ble.md)
+## Check your setup
 
-**Use the reference for your exact model.** The speakers share some opcodes and characteristic UUIDs, but differ in service UUID, source group and options, volume range, EQ record format, and codec-control commands. A value documented for one model is not automatically valid on the other.
+- **Home Assistant 2026.9.0 or newer** with the built-in
+  [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/).
+- **A connectable Bluetooth adapter or ESPHome Bluetooth proxy** in range.
+  A scanner that can only listen for advertisements is not enough.
+- **An awake M60 or M90.** Close the Edifier app to free the speaker's one
+  BLE control connection. Home Assistant doesn't need Classic Bluetooth pairing.
 
-Unless a section says otherwise, documented controls were exercised on a physical speaker. App-derived labels and capabilities, unanswered probes, and commands without end-to-end confirmation are identified in the relevant sections. An acknowledgement alone does not prove a setting took effect; audio quality and acoustic response are not established by BLE read-backs.
+This is an early release. The [M60 hardware tests](docs/edifier-m60-ble.md#observed-state-and-test-history)
+used a Linux PC and firmware 2.4.1. They do not verify M60 reads or writes
+through Home Assistant. See [what was tested on the M90](docs/edifier-m90-ble.md#observed-state-and-test-history)
+before relying on a particular control.
 
-## Home Assistant custom integration (early release)
+## Install
 
-[![Add to HACS](https://img.shields.io/badge/Add%20to-HACS-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kralonur&repository=edifier-speakers-ble&category=integration)
+[![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kralonur&repository=edifier-speakers-ble&category=integration)
 
-**Edifier BLE** brings [Edifier](https://www.edifier.com/) speakers — the **M60** and **M90** — into Home Assistant over Bluetooth Low Energy. It talks to the speaker directly, so no account, cloud service or vendor app is involved.
+**HACS:** Use the button above or add this project as a
+[custom repository](https://www.hacs.xyz/docs/faq/custom_repositories/):
 
-**Prerequisites:** the built-in Bluetooth integration must be working, with a connectable adapter or an ESPHome Bluetooth proxy in range of the speaker, and the speaker itself powered on. Then either add this repository to HACS as a custom repository (category **Integration**) and install **Edifier BLE** from there, or copy `custom_components/edifier_ble` into your configuration's `custom_components/` directory. Either way, restart Home Assistant and add **Edifier BLE** from Settings → Devices & services. Home Assistant suggests a speaker from a connectable advertisement named `EDIFIER *` (any case) or carrying the ConneX service UUID — the M60 often advertises with no name — and confirms the model over GATT after you confirm. It does not pair the speakers.
+1. In HACS, open the three-dot menu and choose **Custom repositories**.
+2. Enter `https://github.com/kralonur/edifier-speakers-ble`, select
+   **Integration** and choose **Add**.
+3. Open **Edifier BLE** in HACS and choose **Download**.
 
-**What you get**
+**Manual install:** Download **Source code (zip)** from the
+[latest release](https://github.com/kralonur/edifier-speakers-ble/releases/latest).
+Extract it and copy the `edifier_ble` folder from `custom_components/` into
+the `custom_components/` directory next to your `configuration.yaml`. Create
+that directory if needed. Check that the resulting path is
+`custom_components/edifier_ble/manifest.json`.
 
-- Volume slider (0–50 M90, 0–16 M60), source select, separate Play/Pause/Next/Previous buttons, EQ preset plus writable custom bands (6 on M60, 9 on M90 — select `Customized`/`Custom` first), prompt tone.
-- Model extras: M60 smart light and LDAC preference; M90 Sub Out, multipoint, power save, 15-minute shutdown timer.
-- Sensors: firmware, Classic Bluetooth MAC, audio *UI/status* code (not a negotiated codec), Bluetooth transport status. Renameable speaker and custom EQ profile names.
-- **Force connect** / **Force disconnect**, plus — only on purpose — M90 **Power off** and M60 **Disconnect Bluetooth audio**.
+**Restart Home Assistant** after either installation method.
 
-**Custom EQ.** An unnamed profile shows a blank name, not unavailable bands. To rename it, enter a nonempty name. On the M60, band labels use the nominal ConneX frequencies. Adjusting gain preserves the stored frequency, filter and Q, even if another controller changed them.
+## Connect your speaker
 
-**How it behaves.** State is polled every two minutes, but only while Home Assistant can see the speaker advertising: a speaker that is off or out of range costs no connection attempts, and it is read once as soon as it advertises again. If an advertising speaker still refuses the connection, the poll interval doubles after each failure, up to 30 minutes, and returns to two minutes after the next successful read. A command holds the BLE link for one minute so consecutive changes do not each pay a reconnect. While the speaker is unreachable, settings keep their **last known value**: the **Online** sensor is the one entity that reports reachability, so trust it (and Home Assistant's last-updated time) rather than the values. **Setup never waits for the speaker.** The entities are created immediately and the first read runs in the background, so a sleeping speaker is reported by **Online** instead of making the integration unavailable. That is deliberate: these speakers are unreachable while they are in standby, and the usual Home Assistant alternative — refusing to set up until the speaker answers — would delete all of the entities on every restart. A speaker that stays unreachable for **24 hours** raises a repair card telling you to check that it is powered on and in range and to press **Force connect**; the card disappears when the speaker answers or you remove its entry. Because the card is driven by polls, it stays quiet if you turned polling off.
+1. Open **Settings → Devices & services**. Select the discovered Edifier
+   speaker. If there's no suggestion, choose **Add integration → Edifier BLE**
+   and pick your device from **Discovered speaker**.
+2. Confirm **Add Edifier BLE speaker?** Home Assistant connects to check
+   the model before adding it. The M60 may advertise without a name, so
+   check the displayed Bluetooth address if several speakers appear.
+3. Open **Edifier M60** or **Edifier M90** on the integration page. Wait
+   for **Online** to show **Connected** and compare **Source** with the
+   input selected on your speaker.
 
-**Bluetooth control link** shows whether Home Assistant is deliberately holding the link — while it is, the Edifier app cannot connect. The speaker accepts only one BLE connection, so to hand it to the app entirely, turn off Settings → Devices & services → **Edifier BLE** → System options → *Enable polling for changes* (needs Advanced Mode); the same switch is available through `config_entries/update` with `"pref_disable_polling": true`. That indicator flips with every command, so it is **disabled by default**: enable it on the entity's settings page if you want to watch the link. **Online** is not disabled — it is the reachability signal.
+**Online** reports whether the last update succeeded. After a failed read,
+settings can still show their last known values. Check **Online** and the
+last update time before using those values in an automation.
 
-**Observed on tested hardware (not guarantees for every host or firmware)**
+## Speaker controls
 
-- **M60 observations on a desktop Linux PC (firmware 2.4.1):** with no music, four BLE connections succeeded but exposed **0 GATT services**; with phone audio streaming, the PC read the full control state. Idle connects sometimes took about 30 seconds, and advertisements varied by input state. If no services appear during setup, Home Assistant lets you retry. Wake the speaker and try again. These observations do not establish behavior on every host or firmware. See the [M60 reference](docs/edifier-m60-ble.md).
-- Playback buttons forward AVRCP without an ACK or state query: M60's effect was observed at a host player, M90's player-side effect was not documented, and play/pause state plus track metadata stay unknown.
-- Audio `0x68` values are UI codes from the app; `09` was never observed on either model.
-The integration does not require Classic Bluetooth pairing. M60 protocol reads have been verified on a PC,
-not yet through Home Assistant; its writes (custom EQ, smart light, codec preference) have **not** been
-exercised on hardware. Protocol details for each model live in [docs/](docs/).
+| Control | M60 | M90 |
+| --- | --- | --- |
+| Volume | 0–16 | 0–50 |
+| Source | Bluetooth, USB, AUX | Bluetooth, USB, HDMI, Optical, AUX |
+| EQ gain | 6 bands | 9 bands |
+| Codec | LDAC preference | HD codec preference |
+| Extras | Smart light timeout and sensitivity | Sub Out, multipoint, power save, 15-minute shutdown timer |
 
-Tell Home Assistant when a speaker has been unreachable for a while:
+Both models also expose the Bluetooth connection prompt tone, speaker and
+EQ profile names, firmware, Classic Bluetooth address, audio status and
+Bluetooth transport status. Changing a stored name does not rename the
+device in Home Assistant.
+
+**Before changing settings**, record the current value. Switching inputs,
+renaming the speaker or changing codec preferences can interrupt playback
+or disconnect Bluetooth. You may need to reconnect manually.
+
+- **EQ:** Select **Customized** on the M60 or **Custom** on the M90 before
+  editing a band. An unnamed profile shows a blank name; the bands still
+  work. Enter a nonempty name to rename it. M60 labels show nominal
+  frequencies. Gain edits preserve the stored frequency, filter and Q.
+- **Playback:** **Play**, **Pause**, **Next track** and **Previous track**
+  send AVRCP commands to the audio source without an acknowledgement.
+  There is no `media_player` entity, playback state or track metadata.
+  A host player responded on M60; this is unverified on M90.
+- **M90 Sub Out:** Choose Low, Medium or High. There is
+  [no known crossover or high-pass filter control](https://github.com/kralonur/edifier-speakers-ble/issues/2).
+- **Audio status:** This is an app display code, not the negotiated codec.
+  The M90's **HD codec preference (experimental)** has only been tested
+  by writing back the existing value, not by changing modes.
+- **Disconnecting:** Use **Force disconnect** to release just the control
+  link. The M60's **Disconnect Bluetooth audio** can drop both links.
+  The M90 has a separate **Power off speaker** button.
+
+## Get notified when a speaker goes offline
+
+In a new Home Assistant automation, choose **Edit in YAML** and replace
+`binary_sensor.edifier_m90_online` with your speaker's **Online** entity ID.
+This creates a notification in Home Assistant after ten minutes offline.
+Standby can trigger it too.
 
 ```yaml
+alias: Notify when the Edifier speaker is offline
 triggers:
   - trigger: state
-    entity_id: binary_sensor.edifier_m90_online   # your entity name will differ
+    entity_id: binary_sensor.edifier_m90_online
     to: "off"
     for: "00:10:00"
 actions:
   - action: persistent_notification.create
     data:
-      title: "Edifier M90 offline"
-      message: "Not reachable for ten minutes."
+      title: "Edifier speaker offline"
+      message: "Home Assistant has not reached the speaker for ten minutes."
 ```
 
-For a support report, use **Download diagnostics** (Settings → Devices & services → **Edifier BLE** → three-dot menu): model, link and polling state, the last update result with Home Assistant's reachability explanation, and the last state snapshot. Bluetooth addresses and user-set speaker names are redacted, including in error text; review the file before sharing it. The integration has no credentials.
+## Troubleshooting
 
-**Removal.** Delete **Edifier BLE** in Settings → Devices & services, remove the `custom_components/edifier_ble` directory, then restart. Nothing on the speaker changes.
+### The speaker is missing or setup fails
 
-Protocol tests run without Home Assistant: `python -m unittest discover -s tests -v`. The integration is also checked with `mypy --strict` against Home Assistant's own type information, using `mypy.ini`; run it inside the Home Assistant container, where both the integration and Home Assistant are importable:
+Wake the speaker, close the Edifier app and retry. Home Assistant looks for
+connectable advertisements with an Edifier name or a ConneX service UUID.
+It checks the model over GATT, not from the name alone.
 
-```text
+On one [M60 with firmware 2.4.1](docs/edifier-m60-ble.md#observed-ble-availability),
+four idle connections exposed no GATT services. An idle connection took
+about 30 seconds. The same PC could read the speaker while a phone was
+playing music. Try starting playback and retry setup.
+
+### Online is off but the volume still has a value
+
+After a restart, Home Assistant creates the entities for a configured
+speaker before the first background read finishes. If the speaker sleeps,
+the entities stay visible. Wake it and press **Force connect** for a fresh
+read. **Force disconnect** releases the control link afterward.
+
+With polling enabled, Home Assistant normally reads every two minutes.
+Without an open link or a visible advertisement, it skips the connection
+attempt and reads once when the speaker advertises again. Failed reads
+double the interval up to 30 minutes. A successful read resets it.
+
+After 24 hours of failed polls, Home Assistant raises a repair. It clears
+when the speaker answers or you remove its entry. If the speaker's BLE
+address changed after a reset or re-pairing, add it again.
+
+### The Edifier app cannot connect
+
+The speaker accepts one BLE control connection at a time. Home Assistant
+normally holds it for one minute after the last command. **Force connect**
+keeps it open. Press **Force disconnect** to release it immediately.
+
+To stop automatic polling, enable Advanced Mode in your profile, then open
+**Settings → Devices & services → Edifier BLE → System options** and turn
+off **Enable polling for changes**. The equivalent WebSocket option is
+`"pref_disable_polling": true` in `config_entries/update`. This also stops
+polling-based repairs.
+
+The optional **Bluetooth control link** sensor shows when Home Assistant
+holds the connection between commands. It is disabled by default; enable
+it in the entity's settings if you want to monitor the link.
+
+### Report a problem
+
+Under **Settings → Devices & services → Edifier BLE**, open the entry's
+three-dot menu and choose **Download diagnostics**. The report includes
+model, firmware, link and polling state, the last update result and the last
+snapshot. It redacts Bluetooth addresses and custom names, including in error
+text. Review it before [opening an issue](https://github.com/kralonur/edifier-speakers-ble/issues).
+Include the input, firmware and steps to reproduce the problem.
+
+## Protocol references
+
+Use the reference for your exact model. The speakers share some opcodes
+and characteristic UUIDs, but their service UUIDs, input groups, EQ records
+and codec commands differ.
+
+- [M60 BLE protocol](docs/edifier-m60-ble.md): firmware 2.4.1, including
+  [advertising behavior](docs/edifier-m60-ble.md#observed-ble-availability)
+  and [six-band EQ](docs/edifier-m60-ble.md#custom-eq).
+- [M90 BLE protocol](docs/edifier-m90-ble.md): firmware 2.5.1, including
+  [Sub Out](docs/edifier-m90-ble.md#lighting-and-output) and
+  [nine-band EQ](docs/edifier-m90-ble.md#custom-eq).
+
+### How to read a volume response
+
+The integration checks a volume change by reading the value back. The
+acknowledgement alone does not show that the speaker applied the change.
+
+```mermaid
+sequenceDiagram
+    participant HA as Edifier BLE
+    participant S as Speaker
+    HA->>S: Set volume (0x67)
+    S-->>HA: Acknowledge
+    HA->>S: Read volume (0x66)
+    S-->>HA: Maximum, current
+```
+
+The two response bytes are hexadecimal, maximum first. For example,
+[`32 08` on an M90](docs/edifier-m90-ble.md#volume) means **8 out of 50**.
+The [M60 maximum](docs/edifier-m60-ble.md#volume) is `10`, or **16** in
+decimal. These are volume steps, not decibels.
+
+### Scope and safety
+
+The references distinguish hardware observations from EDIFIER ConneX
+Android app mappings and unanswered commands. Firmware can differ.
+Neither tested speaker reported the app's 192 kHz code (`09`) for audio
+status (`0x68`).
+
+A stored EQ frequency does not prove an audible change.
+[@oidsaasd's M60 measurements](https://github.com/kralonur/edifier-speakers-ble/issues/1)
+confirmed that the speaker retained alternate frequencies, but the acoustic
+result was inconclusive. Reset, OTA updates and pairing management are
+outside the tested scope. Restore original settings after testing.
+
+## Remove the integration
+
+Remove the speaker entry under **Settings → Devices & services → Edifier BLE**.
+Remove the integration in HACS or delete the manually installed
+`custom_components/edifier_ble` directory, then restart Home Assistant.
+This does not reset the speaker.
+
+## Development
+
+Run the protocol tests with mocked BLE from the repository root:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Tests that require Home Assistant are skipped if it is not installed. The
+[CI workflow](.github/workflows/tests.yaml) runs the full suite, strict
+type checking and a 95% coverage gate in a Home Assistant container.
+HACS and Hassfest validate the integration separately.
+
+<details>
+<summary>Run type and coverage checks inside the Home Assistant container</summary>
+
+With the repository mounted as the working directory and `mypy` and
+`coverage` installed:
+
+```sh
 PYTHONPATH=$PWD:/usr/src/homeassistant python3 -m mypy
-```
-
-BLE addresses are used as device identifiers, which assumes a stable discoverable address; protocol tests use mocked BLE.
-
-Every push runs the same checks in CI, inside the Home Assistant container: `unittest`, `mypy --strict` and a coverage gate of 95%, plus hassfest and the HACS repository validation. The integration is MIT licensed.
-
-Test coverage is measured the same way, in the same container:
-
-```text
 PYTHONPATH=$PWD python3 -m coverage run --branch --source=custom_components/edifier_ble -m unittest discover -s tests
-python3 -m coverage report
+python3 -m coverage report --fail-under=95
 ```
+
+</details>
+
+<details>
+<summary>Publish a release or correct its notes</summary>
 
 ## Publishing a release
 
@@ -108,12 +283,15 @@ the matching release body. Adding, renaming or removing a file does not change
 a release. If someone edited the text on GitHub, first merge the live text
 unchanged, then merge your correction separately. Do not retag or rebuild.
 
+</details>
+
 ## Branding
 
-The integration icon and logo are the Edifier wordmark as published in Home Assistant's [brands repository](https://github.com/home-assistant/brands/tree/master/core_integrations/edifier_infrared), where the same artwork is used for Home Assistant's own Edifier integration, with the dark-theme variants included. The files are shipped unmodified. Edifier and the Edifier logo are trademarks of Edifier; this integration is unofficial and is not affiliated with or endorsed by Edifier.
+The integration ships the Edifier wordmark and dark variants unmodified
+from the Home Assistant [brands repository](https://github.com/home-assistant/brands/tree/master/core_integrations/edifier_infrared).
+Edifier and its logo are trademarks of Edifier. This community integration
+is not affiliated with or endorsed by Edifier.
 
-## Scope and safety
+## License
 
-The current references cover BLE controls, not firmware updates or the Bluetooth audio transport. Track metadata may need to come from the audio source rather than the speaker. Firmware revisions may behave differently.
-
-Commands that rename, switch inputs, change audio settings, or disconnect a link can disrupt playback. Read and record the current value first, then check the result and restore it if testing. Do not assume the speaker reconnects automatically. Reset, OTA and pairing-management commands are outside the tested scope.
+[MIT](LICENSE)
