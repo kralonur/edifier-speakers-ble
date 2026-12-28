@@ -1,11 +1,20 @@
 # Edifier BLE for Home Assistant
 
-Control the volume, input and EQ of an [Edifier](https://www.edifier.com/)
-**M60 or M90** over Bluetooth Low Energy (BLE). This unofficial integration
-runs locally. It needs no account, cloud service or Edifier app, and it
-does not stream audio.
+Control an [Edifier](https://www.edifier.com/) **M60 or M90** locally from
+Home Assistant over Bluetooth Low Energy (BLE). This unofficial integration
+needs no account, cloud service or Edifier app. It does not stream audio.
 
 [Install](#install) · [Compare controls](#speaker-controls) · [Troubleshooting](#troubleshooting) · [M60 protocol](docs/edifier-m60-ble.md) · [M90 protocol](docs/edifier-m90-ble.md)
+
+## Main features
+
+- **Volume and input:** Adjust the volume or switch between Bluetooth, USB
+  and AUX. The M90 also supports HDMI and optical input.
+- **Equalizer:** Choose a preset or tune individual bands (six on the M60,
+  nine on the M90).
+- **Model-specific controls:** Adjust the M60's smart light timeout or the
+  M90's Sub Out level.
+- **Automations:** Use the **Online** sensor to [get an offline alert](#get-notified-when-a-speaker-goes-offline).
 
 ## Check your setup
 
