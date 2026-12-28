@@ -19,6 +19,8 @@ M60 and M90 share characteristic UUIDs, **not** service UUIDs or every payload m
 
 On the tested PC, BLE advertisements were intermittent with no music (including a 90-second scan with none), but appeared while Bluetooth audio streamed. Four idle `bluetoothctl connect` attempts succeeded; GATT exposed **0 services** then. With music streaming from a phone, the PC connected over BLE and read the control service and full state. An idle PC connection took around 30 seconds in those tests. USB-input observations also found periods with no BLE advertisements or Classic inquiry responses. These observations are from one unit and PC; other firmware and setups have not been tested.
 
+Additional observation (second M60, firmware 2.4.1, macOS host, USB input): while the speaker was awake and playing USB audio, it advertised continuously as `EDIFIER BLE` with the ConneX search UUID (manufacturer data containing its Classic address), roughly every 1–2 s, and accepted a BLE connection that answered the full control state **while USB audio kept playing** (`0x61` read back group `0F`, input `02`; volume `0x66`/`0x67` set/ACK/read-back also passed). After the speaker entered standby, scans saw no advertisements. Advertisements therefore appear to track the awake state rather than the selected input — earlier "no advertisements" observations may have been a sleeping speaker.
+
 ## Frame format
 
 ```text
@@ -105,6 +107,8 @@ Query `AA EC D5 00 00 6B` returns one preset byte; set `0xC4` with one byte. All
 
 Query `AA EC 43 00 00 D9`. M60 layout: `<format=03> <band_count=06> <six 6-byte records> [<4-byte date> [<UTF-8 name>]]`; each record is `<index> <filter/raw> <freq_hi> <freq_lo> <gain> <Q>`. ConneX band centers: 62, 250, 1k, 4k, 8k, 16k Hz. The device can add the date/name suffix after a write.
 
+Second-unit confirmation (firmware 2.4.1, macOS host): `0x43` on an untouched Customized profile read back `03 06` followed by six records whose `freq_hi/freq_lo` are the nominal centers (62, 250, 1000, 4000, 8000, 16000 Hz) with `gain=06`, `Q=07` — consistent with the layout above.
+
 `0x44` sets one 6-byte record. With Customized selected, band 0 `06 → 07 → 06` used `AA EC 44 00 06 00 00 00 3E 07 07 2C` and restore `AA EC 44 00 06 00 00 00 3E 06 07 2B`; both ACKed `BB EC 44 00 01 01 ED` and only the intended band changed in read-back. All six bands were tested and restored separately. `0D`/`0E` requests read back clamped to `0C`.
 
 App gain scale, not an acoustic measurement: `(code − 6) × 0.5 dB`; `06` = 0 dB, `0C` = +3 dB. `0x47` writes `<4-byte little-endian Unix date><name UTF-8>`; temporary date/name writes were read back and restored. A date-only write can be used; do not treat the suffix as a fixed length. **M90 uses 9 bands of 4 bytes instead.**
@@ -160,6 +164,7 @@ Reversible M60 controls were read back and temporary changes restored, except th
 
 ## Limitations and safety
 
+- Undocumented shutdown opcodes probed on the tested M60 (firmware 2.4.1): `0xD7`, `0xD3`, `0x65`, `0xD4` returned no reply — consistent with the D8 note of no timed/no-audio shutdown.
 - **Unverified:** A2DP-only disconnect, M60 AUX audio playback, every possible metadata path, unobserved `0x68` values and acoustic response. App capability flags alone are not execution proof.
 - Allow ~3 s for source transitions. An ACK or immediate status query may be stale. LDAC writes can disconnect both links; **do not assume auto-reconnect**. BLE monitoring should not initiate pairing.
 - No reset, OTA, shutdown, pairing, unpairing or clear-pairing *protocol* command was used in this reference. A Classic bond was manually re-created using a host Bluetooth UI during testing, separate from the protocol tests.
